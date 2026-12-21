@@ -21,3 +21,12 @@ Listings/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Keil MDK 输出目录补充（CubeMX 生成的输出都堆在 MDK-ARM/<工程名>/ 下）
+MDK-ARM/*/
+*.build_log.htm
+*.lnp
+
+# CubeMX 与 Keil 的本地临时文件
+.mxproject
+*.base@*
