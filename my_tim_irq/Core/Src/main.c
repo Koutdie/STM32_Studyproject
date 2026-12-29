@@ -56,7 +56,13 @@ static void MX_TIM3_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+// TIM3 update interrupt callback: HAL calls this every time the timer
+// counts to ARR (999) and overflows - i.e. every 1ms.
+// Global system tick: the scheduler's clock. Incremented ONLY by the TIM3
+// ISR; read by tasks in the main loop. "volatile" (易变的) warns the compiler:
+// this variable can be changed at any moment by the interrupt, so never
+// cache it in a register - re-read it from memory every time.
+volatile uint32_t sys_tick_ms = 0;
 /* USER CODE END 0 */
 
 /**
@@ -101,6 +107,22 @@ HAL_TIM_Base_Start_IT(&htim3);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+		static uint32_t led0_last = 0;   // red LED's "last run" timestamp (ms)
+		static uint32_t led1_last = 0;   // green LED's "last run" timestamp
+
+// Scheduler: each task asks "is it my turn?" and yields immediately if not.
+// No task ever blocks another - this is the whole point.
+
+if (sys_tick_ms - led0_last >= 500)        // red: every 500ms
+{
+  led0_last = sys_tick_ms;                 // stamp this run
+  HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);
+}
+if (sys_tick_ms - led1_last >= 200)        // green: every 200ms
+{
+  led1_last = sys_tick_ms;
+  HAL_GPIO_TogglePin(LED1_GPIO_Port, LED1_Pin);
+}
   }
   /* USER CODE END 3 */
 }
@@ -219,21 +241,15 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-// TIM3 update interrupt callback: HAL calls this every time the timer
-// counts to ARR (999) and overflows - i.e. every 1ms.
+
+// TIM3 ISR callback: deliberately does as little as possible - just one
+// increment, then out. All real work happens in the main loop. (Short ISR
+// rule: urgent work elsewhere must never wait long behind us.)
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 {
-  // Check WHICH timer fired: all TIMs share this one callback, so without
-  // this guard every timer IRQ would be mistaken for TIM3.
   if (htim->Instance == TIM3)
   {
-    static uint16_t ms_count = 0;   // counts 1ms ticks, keeps value between calls
-    ms_count++;
-    if (ms_count >= 500)            // 500 x 1ms = 500ms elapsed
-    {
-      ms_count = 0;                 // reset and start next 500ms window
-      HAL_GPIO_TogglePin(LED0_GPIO_Port, LED0_Pin);  // flip red LED
-    }
+    sys_tick_ms++;
   }
 }
 /* USER CODE END 4 */
